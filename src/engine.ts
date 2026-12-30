@@ -3,6 +3,8 @@ import { drivers } from "./drivers";
 import { clamp, tracks, mod } from "./tracks";
 import { crossing, rank, signed, pitOffset } from "./rules";
 import { drive } from "./ai";
+import { braking, cornerForces, steeringAuthority } from "./dynamics";
+import { SkidMarks } from "./skids";
 import type { Save, RecordLap } from "./save";
 export type Control = { power: number; turn: number; limit: boolean };
 export function car(
@@ -26,6 +28,7 @@ export function car(
     l: slot % 2 ? 3 : -3,
     v: 0,
     side: 0,
+    skid: 0,
     grip: 1,
     fuel: setup.fuel,
     wear: 0,
@@ -60,7 +63,7 @@ export function physics(
   dt: number,
 ) {
   const { wing, bias, spring, gear, tyre } = c.setup,
-    [motor, aero, brake, reliable, chassis] = c.levels;
+    [motor, aero, , reliable, chassis] = c.levels;
   const off = Math.abs(c.l) > 9 && !c.pit;
   const mismatch = Math.abs(rain - [0, 0, 0, 0.47, 0.95][tyre]);
   c.grip =
@@ -87,19 +90,28 @@ export function physics(
     (c.slip ? 6 : 0);
   const accel =
     (15 - gear * 0.06 + motor * 0.65 - c.fuel * 0.025) * (c.slip ? 1.18 : 1);
-  const drift = k * c.v * c.v;
-  const excess = Math.sign(drift) * Math.max(0, Math.abs(drift) - 20 * c.grip);
+  const { drift, excess, compensation } = cornerForces(c, k);
+  const brakingState = braking(c, u.power, k);
   c.side +=
-    (u.turn * (10 + spring * 0.045 + chassis * 0.45) * c.grip -
-      clamp(excess * 0.42, -25, 25) -
-      drift * 0.07 -
+    (clamp(u.turn, -1, 1) *
+      steeringAuthority(c) *
+      (1 - 0.2 * brakingState.lock) -
+      compensation -
       c.side) *
     Math.min(1, dt * 7);
   if (!c.pit) c.l += c.side * dt * clamp(c.v / 10);
   const dv =
     u.power >= 0
       ? u.power * accel * (1 - 0.65 * clamp(c.v / top)) - (u.power ? 0 : 4)
-      : -((18 + bias * 0.13 + brake * 1.7) * c.grip);
+      : -brakingState.force;
+  c.skid =
+    !c.pit && !off && c.v > 10
+      ? clamp(
+          (Math.abs(excess) / (20 * Math.max(0.35, c.grip))) * 0.6 +
+            Math.max(0, Math.abs(c.side) - 6) / 15 +
+            brakingState.lock,
+        )
+      : 0;
   c.v = clamp(
     c.v + dt * (dv - (off ? Math.min(25, c.v * 0.88) : 0)),
     0,
@@ -151,6 +163,7 @@ export class Race {
   done = false;
   paused = false;
   trace: number[][] = [];
+  skids = new SkidMarks();
   record?: RecordLap;
   newBest = false;
   notice = "";
@@ -261,7 +274,10 @@ export class Race {
       this.rain = clamp(0.42 - 0.56 * Math.cos(this.time / 31));
     this.temp = 30 + (this.track.id % 8) - this.rain * 16;
     for (const c of this.cars) {
-      if (c.finish) continue;
+      if (c.finish) {
+        this.skids.stop(c.id);
+        continue;
+      }
       const me = c === this.me,
         s = signed(c.d, n),
         u = me ? input : drive(this, c);
@@ -292,6 +308,8 @@ export class Race {
             c.service = 2.6 + (c.setup.repair ? c.damage * 6 : 0) + c.penalty;
           c.service -= dt;
           c.v = 0;
+          c.skid = 0;
+          this.skids.stop(c.id);
           if (c.service <= 0) {
             c.service = 0;
             c.serviced = true;
@@ -341,6 +359,7 @@ export class Race {
       } else if (this.yellow) c.v = Math.min(48, c.v);
       const old = c.d;
       c.d += dt * c.v;
+      this.skids.sample(this.track, c.id, c.d, c.l, c.side, c.skid);
       if (me && c.started && this.time - c.start > this.trace.length * 0.08)
         this.trace.push([c.d % n, c.l]);
       if (

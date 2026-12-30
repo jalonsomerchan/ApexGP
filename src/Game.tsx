@@ -1,4 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { getPad, useMenuInput } from "./menuInput";
 import { motion } from "motion/react";
 import { Pause, ChevronLeft, ChevronRight } from "lucide-react";
 import { launch } from "./render";
@@ -23,12 +24,14 @@ export function Game({
     s = r.cfg,
     keys = pressed;
   const update = () => draw((n) => n + 1);
+  const padLocked = useRef(true);
   function action(i: number) {
     if (i === 4 && !c.pit) r.togglePit();
     if (i === 5) r.toggleLimit();
     if (i === 6) {
       r.pause();
       keys.clear();
+      padLocked.current = true;
     }
     if (i === 7) r.zoom(1);
     if (i === 8) r.zoom(-1);
@@ -36,46 +39,65 @@ export function Game({
   }
   const onAction = useEffectEvent(action);
   const finish = useEffectEvent(end);
+  useMenuInput({
+    enabled: r.paused,
+    selector: ".game .overlay",
+    page: "pause",
+    preferred: ".primary",
+    back: ()=>action(6),
+  });
   useLayoutEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const i = [...s.keys, "Equal", "Minus"].indexOf(e.code);
-      if (i < 0 || e.repeat) return;
+      if (r.paused || e.defaultPrevented || e.repeat || e.metaKey || e.altKey) return;
+      const mapped = [...s.keys, "Equal", "Minus"].indexOf(e.code);
+      if (e.ctrlKey && mapped < 0) return;
+      const i = e.code === "Escape" && mapped < 0 ? 6 : mapped;
+      if (i < 0) return;
       e.preventDefault();
-      keys.add(i);
+      if (i < 4) keys.add(i);
       onAction(i);
     };
     const up = (e: KeyboardEvent) => keys.delete(s.keys.indexOf(e.code));
     const blur = () => {
       keys.clear();
-      if (!r.paused) r.pause();
-      update();
+      padLocked.current = true;
+      if (!r.paused) {r.pause(); update();}
     };
+    const visibility = () => { if(document.hidden) blur(); };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
-    const held = (i: number) => Number(keys.has(i)),
-      prev: boolean[] = [];
-    const pad = () => navigator.getGamepads?.()[0];
+    document.addEventListener("visibilitychange",visibility);
+    const held = (i: number) => Number(keys.has(i));
+    const buttonIds = [2,1,9,5,4];
+    const padButtons = (g:Gamepad|null) => buttonIds.map(id=>Boolean(g?.buttons[id]?.pressed));
+    let prev = padButtons(getPad());
     const poll = setInterval(() => {
-      const g = pad();
-      if (g)
-        [2, 1, 9, 5, 4].forEach((id, i) => {
-          const b = g.buttons[id]?.pressed;
-          if (b && !prev[i]) onAction(i + 4);
-          prev[i] = b;
-        });
-    }, 40);
+      const g = getPad();
+      const p = padButtons(g);
+      // Pause can only be toggled by Start while a nested option is closed.
+      // All other racing actions are ignored while the pause menu is open.
+      if(p[2] && !prev[2] && !document.querySelector(".menu-dialog")) onAction(6);
+      if (!r.paused && !padLocked.current && !document.hidden) {
+        p.forEach((v,i)=>{if(i!==2 && v && !prev[i]) onAction(i+4);});
+      }
+      prev=p;
+      if (!g || (!g.buttons.some(b=>b.pressed || b.value>.2) && Math.abs(g.axes[0]||0)<.18 && Math.abs(g.axes[1]||0)<.18)) padLocked.current=false;
+    },40);
     const stop = launch(
       ref.current!,
       r,
       () => {
-        const g = pad(),
-          axis = g?.axes[0] || 0;
+        if (r.paused || document.hidden) return {power:0,turn:0,limit:r.limiter};
+        const g = padLocked.current ? null : getPad(), axis = g?.axes[0] || 0;
+        const dpad = Number(Boolean(g?.buttons[15]?.pressed)) - Number(Boolean(g?.buttons[14]?.pressed));
+        const keyboardPower=held(1) ? -1 : held(0);
+        const brake=g?.buttons[6]?.value || 0, gas=g?.buttons[7]?.value || 0;
         return {
-          power:
-            held(0) - held(1) ||
-            (g?.buttons[7]?.value || 0) - (g?.buttons[6]?.value || 0),
-          turn: held(3) - held(2) || (Math.abs(axis) > 0.12 ? axis : 0),
+          // A simultaneous brake wins over acceleration. Menu input cannot
+          // carry into the first frame after unpausing.
+          power: keyboardPower || (brake > .08 ? -brake : gas),
+          turn: held(3) - held(2) || dpad || (Math.abs(axis) > .12 ? axis : 0),
           limit: r.limiter,
         };
       },
@@ -87,6 +109,7 @@ export function Game({
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange",visibility);
     };
   }, [keys, r, s]);
   const pos = r.order.indexOf(c),
@@ -134,10 +157,12 @@ export function Game({
           {Math.round(r.temp)} °C　 ☂ {Math.round(r.rain * 100)}%
         </small>
       </div>
-      <div className="tools">
+      <div className="tools" inert={r.paused}>
         {["Ⅱ", "−", "+", "BOX", "LIM"].map((a, i) => (
           <button
             key={i}
+            tabIndex={-1}
+            aria-label={["Pausa", "Reducir zoom", "Aumentar zoom", "Solicitar parada", "Limitador"][i]}
             className={
               (i === 3 && c.request) || (i === 4 && r.limiter) ? "primary" : ""
             }
@@ -195,6 +220,9 @@ export function Game({
       {[2, 3, 1, 0].map((i, j) => (
         <button
           key={i}
+          tabIndex={-1}
+          disabled={r.paused}
+          aria-label={["Acelerar","Frenar","Girar izquierda","Girar derecha"][i]}
           style={{
             width: s.size,
             height: s.size,
@@ -222,9 +250,9 @@ export function Game({
         </button>
       ))}
       {r.paused && (
-        <div className="overlay">
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" data-menu-dialog>
           <section>
-            <h2>Pausa</h2>
+            <h2 id="pause-title">Pausa</h2>
             <Select
               label="Próximo juego"
               v={c.setup.next}
@@ -237,6 +265,7 @@ export function Game({
             <label>
               Reparaciones
               <input
+                aria-label="Reparaciones"
                 type="checkbox"
                 checked={c.setup.repair}
                 onChange={() => {
@@ -248,9 +277,9 @@ export function Game({
             <button onClick={() => action(4)}>
               {c.request ? "Cancelar parada" : "Solicitar parada"}
             </button>
-            <p>Flechas para conducir · B boxes · L limitador · ± zoom</p>
+            <p>Flechas para conducir · B boxes · L limitador · ± zoom</p><p className="pause-hints">Cruceta o ↑ ↓ : navegar · A / ENTER: aceptar · B / ESC: volver · START: continuar</p>
             <div className="bar">
-              <button className="primary" onClick={() => action(6)}>
+              <button className="primary" data-menu-back onClick={() => action(6)}>
                 Continuar
               </button>
               {!isFinite(r.laps) && <button onClick={end}>Finalizar</button>}

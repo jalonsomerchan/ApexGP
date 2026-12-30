@@ -163,6 +163,27 @@ export function launch(
     road("#353a40", 18);
     road("#40444a", 17);
     road("#3c4045", 12);
+    // Draw rubber on the asphalt, below every car. Group paths by opacity;
+    // camera culling avoids drawing off-screen portions of the bounded history.
+    for (let bucket = 0; bucket < 3; bucket++) {
+      g.beginPath();
+      for (const mark of r.skids.marks) {
+        if (
+          Math.min(2, Math.floor(mark.intensity * 3)) !== bucket ||
+          !visible(mark.to[0])
+        )
+          continue;
+        for (const wheel of [0, 1] as const) {
+          g.moveTo(mark.from[wheel].x, mark.from[wheel].y);
+          g.lineTo(mark.to[wheel].x, mark.to[wheel].y);
+        }
+      }
+      g.strokeStyle = ["#13161955", "#10131588", "#101114b0"][bucket];
+      g.lineWidth = 0.48 + 0.08 * bucket;
+      g.lineCap = "round";
+      g.stroke();
+    }
+    g.lineCap = "butt";
     for (const sector of [1, 2])
       local((T.length * sector) / 3, 0, () => {
         box(g, "#ffffffaa", 0, -9, 0.24, 18);
@@ -305,10 +326,7 @@ export function launch(
                 dot(g, "#222", x, y * 2.6, 0.38);
               }
           });
-        if (
-          r.cfg.quality === 2 &&
-          (a.hit || a.damage > 0.6 || Math.abs(a.side) > 9)
-        )
+        if (r.cfg.quality === 2 && (a.hit || a.damage > 0.6 || a.skid > 0.55))
           Object.assign(
             particles[idx++ % 80],
             T.point(a.d - 2, a.l + Math.random() * 2 - 1),
