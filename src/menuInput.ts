@@ -125,6 +125,10 @@ export function useMenuInput(options: MenuOptions) {
     const key = options.page;
     if (root && previous.current !== key) {
       previous.current = key;
+      // Prime from the real pad on every activation/page transition. The
+      // outgoing view can process A before this view's polling tick; without
+      // priming, the same held A could unintentionally activate this screen.
+      repeater.current.sample(gamepadAction(getPad()), performance.now(), false);
       focusDefault(root, options.preferred, history.current.get(key));
     }
   }, [options.enabled, options.page, options.preferred]);

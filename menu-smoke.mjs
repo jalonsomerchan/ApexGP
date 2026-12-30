@@ -132,7 +132,7 @@ try {
       await keyClick(button("Continuar"));
     }else{
       await padClick(button("Abandonar"));
-      await button("Configurar coche").waitFor();
+      await button("Configurar coche").waitFor({timeout:5000}).catch(async e=>{console.error("After abandon:",name,await page.locator("body").innerText());throw e;});
       await page.keyboard.press("Escape");
       if(["Campeonato","Mi escudería"].includes(name)) await page.keyboard.press("Escape");
       if(name==="Mi escudería") await page.keyboard.press("Escape");
