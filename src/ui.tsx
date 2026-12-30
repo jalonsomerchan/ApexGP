@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Choice, ColorChoice, TeamName } from "./menuDialogs";
 import { tracks, mod } from "./tracks";
 import { sprite } from "./render";
 import { colors, teams, tyres, presets, rubber } from "./cars";
@@ -79,24 +80,17 @@ export function Select({
   v,
   list,
   set,
+  disabled,
+  disabledOptions,
 }: {
   label: string;
   v: number;
   list: string[];
   set: (i: number) => void;
+  disabled?: boolean;
+  disabledOptions?: number[];
 }) {
-  return (
-    <label>
-      {label}
-      <select value={v} onChange={(e) => set(+e.target.value)}>
-        {list.map((s, i) => (
-          <option value={i} key={i}>
-            {s}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  return <Choice label={label} value={v} options={list} set={set} disabled={disabled} disabledOptions={disabledOptions}/>;
 }
 export function Range({
   label,
@@ -120,6 +114,7 @@ export function Range({
         <strong>{v}</strong>
       </label>
       <input
+        aria-label={label}
         type="range"
         min={min}
         max={max}
@@ -351,6 +346,7 @@ export function SetupView({ s: snapshot, update: commit }: Props) {
           <label>
             Reparar daños
             <input
+              aria-label="Reparar daños"
               type="checkbox"
               checked={a.repair}
               onChange={() => {
@@ -388,49 +384,13 @@ export function Garage({ s: snapshot, update: commit }: Props) {
             <Preview color={t.color} accent={t.second} />
           </div>
         </div>
-        <label>
-          Nombre
-          <input
-            maxLength={18}
-            placeholder="Tu escudería"
-            value={t.name}
-            onChange={(e) => {
-              u((t) => {
-                t.name = e.target.value;
-              });
-            }}
-          />
-        </label>
-        <label>
-          Base · Coche 1 · Coche 2
-          <input
-            type="color"
-            value={t.color}
-            onChange={(e) => {
-              u((t) => {
-                t.color = e.target.value;
-              });
-            }}
-          />
-          <input
-            type="color"
-            value={t.accent}
-            onChange={(e) => {
-              u((t) => {
-                t.accent = e.target.value;
-              });
-            }}
-          />
-          <input
-            type="color"
-            value={t.second}
-            onChange={(e) => {
-              u((t) => {
-                t.second = e.target.value;
-              });
-            }}
-          />
-        </label>
+        <TeamName value={t.name} set={name => u(t => {t.name=name;})}/>
+        <small>Base · Coche 1 · Coche 2</small>
+        <div className="team-colors">
+          <ColorChoice label="Color base" value={t.color} set={color=>u(t=>{t.color=color;})}/>
+          <ColorChoice label="Color coche 1" value={t.accent} set={color=>u(t=>{t.accent=color;})}/>
+          <ColorChoice label="Color coche 2" value={t.second} set={color=>u(t=>{t.second=color;})}/>
+        </div>
         <div className="bar">
           {["◆", "★", "✦", "⚡", "▲"].map((x) => (
             <button
@@ -453,6 +413,8 @@ export function Garage({ s: snapshot, update: commit }: Props) {
               label={i ? "Segundo" : "Titular"}
               list={drivers.map((d) => d.name)}
               v={d}
+              disabled={t.cash < 2}
+              disabledOptions={t.pair.filter(j=>j!==d)}
               set={(j) => {
                 if (j !== d && t.cash >= 2 && !t.pair.includes(j)) {
                   u((t) => {

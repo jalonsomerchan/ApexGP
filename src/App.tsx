@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useMenuInput } from "./menuInput";
+import { BindingChoice } from "./menuDialogs";
 import { create } from "zustand";
 import { motion } from "motion/react";
 import { Howl } from "howler";
@@ -66,7 +68,7 @@ export default function App() {
   const s = snapshot;
   const [race, setRace] = useState<Race>(),
     [error, fail] = useState(false),
-    [binding, bind] = useState(-1);
+    [settingsReturn, setSettingsReturn] = useState("home");
   const { page, mode, sel } = useUI(),
     home = page === "home",
     own = mode === 4,
@@ -99,10 +101,10 @@ export default function App() {
     if (s.volume) click.play();
   };
   function back() {
-    bind(-1);
     go(
       (
         {
+          settings: settingsReturn,
           setup: "config",
           config: mode === 3 || own ? "cup" : "home",
           cup: own ? "garage" : "home",
@@ -114,80 +116,16 @@ export default function App() {
   function cycle(n: number) {
     update({ ...s, track: mod(s.track + n, 20), grid: 0 });
   }
-  useEffect(() => {
-    if (page === "game") return;
-    function key(e: KeyboardEvent) {
-      if (binding >= 0) {
-        e.preventDefault();
-        const keys = [...s.keys],
-          i = keys.indexOf(e.code);
-        if (i >= 0) keys[i] = keys[binding];
-        keys[binding] = e.code;
-        bind(-1);
-        update({ ...s, keys });
-        return;
-      }
-      if (e.key === "Escape") back();
-      if (!home || e.repeat) return;
-      if (
-        ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Enter"].includes(
-          e.key,
-        )
-      ) {
-        e.preventDefault();
-        sound();
-        if (e.key === "Enter") open(sel);
-        else if (e.key === "ArrowDown" || e.key === "ArrowUp")
-          pick(sel + (e.key === "ArrowDown" ? 1 : -1));
-        else cycle(e.key === "ArrowLeft" ? -1 : 1);
-      }
-    }
-    window.addEventListener("keydown", key);
-    let prev = 0;
-    const poll = setInterval(() => {
-      const g = navigator.getGamepads?.()[0];
-      if (!g) return;
-      const k =
-        [0, 1, 12, 13, 14, 15].findIndex((i) => g.buttons[i]?.pressed) + 1 ||
-        (Math.abs(g.axes[1]) > 0.6 ? (g.axes[1] > 0 ? 4 : 3) : 0);
-      if (k && !prev) {
-        if (k === 2) back();
-        else if (home) {
-          if (k === 1) open(sel);
-          else if (k < 5) pick(sel + (k === 4 ? 1 : -1));
-          else cycle(k === 5 ? -1 : 1);
-        } else {
-          const els = Array.from(
-            document.querySelectorAll<HTMLElement>(
-              ".panel button:enabled,.panel input,.panel select",
-            ),
-          );
-          const el = document.activeElement as HTMLElement;
-          if (k === 1)
-            (els.includes(el)
-              ? el
-              : document.querySelector<HTMLElement>(".panel .primary")
-            )?.click();
-          else if (k < 5)
-            els[mod(els.indexOf(el) + (k === 4 ? 1 : -1), els.length)]?.focus();
-          else if (el instanceof HTMLSelectElement) {
-            el.selectedIndex = mod(
-              el.selectedIndex + (k === 5 ? -1 : 1),
-              el.length,
-            );
-            el.dispatchEvent(new Event("change", { bubbles: true }));
-          } else if (el instanceof HTMLInputElement && el.type === "range") {
-            el.stepUp(k === 5 ? -1 : 1);
-            el.dispatchEvent(new Event("input", { bubbles: true }));
-          }
-        }
-      }
-      prev = k;
-    }, 65);
-    return () => {
-      clearInterval(poll);
-      window.removeEventListener("keydown", key);
-    };
+  useMenuInput({
+    enabled: ready && page !== "game",
+    selector: "main",
+    page,
+    preferred: home ? "nav .active" : page === "results" || page === "cup" ? ".actions .primary" : ".scroll button,.scroll input",
+    back,
+    horizontal: (el, dir) => {
+      if (home && el.closest("nav")) { cycle(dir); return true; }
+      return false;
+    },
   });
   const key = "lap-" + s.track + "-" + s.weather + (own ? "-team" : "");
   async function start(qualifying = false) {
@@ -268,8 +206,8 @@ export default function App() {
           <button
             aria-label="Ajustes"
             onClick={() => {
-              bind(-1);
-              go(page === "settings" ? "home" : "settings");
+              if (page === "settings") back();
+              else { setSettingsReturn(page); go("settings"); }
             }}
           >
             <Settings />
@@ -290,6 +228,7 @@ export default function App() {
                   key={name}
                   onFocus={() => pick(i)}
                   onMouseEnter={() => pick(i)}
+                  data-nav-id={name}
                   onClick={() => open(i)}
                   className={sel === i ? "active" : ""}
                 >
@@ -329,14 +268,14 @@ export default function App() {
               <kbd>↓</kbd> Navegar
             </span>
             <span>
-              <kbd>ENTER</kbd> Seleccionar
+              <kbd>ENTER</kbd><kbd>A</kbd> Seleccionar
             </span>
             <span>
               <kbd>←</kbd>
-              <kbd>→</kbd> Circuito
+              <kbd>→</kbd> Circuito · TAB opciones
             </span>
             <span>
-              <Gamepad2 size={20} /> Mando compatible
+              <Gamepad2 size={20} /> Cruceta / stick · A aceptar
             </span>
           </footer>
         </>
@@ -348,12 +287,12 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
         >
           <div className="heading">
-            <button onClick={back}>
+            <button aria-label="Volver" onClick={back}>
               <ArrowLeft />
             </button>
             <h1>{titles[page] || modes[mode]}</h1>
           </div>
-          <div className="scroll">
+          <div className="scroll" {...(page === "cup" || page === "results" ? { tabIndex: 0, "data-menu-scroll": "", "aria-label": "Desplazar información" } : {})}>
             {page === "config" ? (
               <Config s={s} mode={mode} update={update} />
             ) : page === "garage" ? (
@@ -411,6 +350,7 @@ export default function App() {
                   <label>
                     Trazada
                     <input
+                      aria-label="Trazada"
                       type="checkbox"
                       checked={s.line}
                       onChange={() => {
@@ -430,13 +370,15 @@ export default function App() {
                     "Limitador",
                     "Pausa",
                   ].map((x, i) => (
-                    <button key={i} className="row" onClick={() => bind(i)}>
-                      {x}
-                      <b>{binding === i ? "Pulsa una tecla" : s.keys[i]}</b>
-                    </button>
+                    <BindingChoice key={i} label={x} value={s.keys[i]} set={code=>{
+                      const keys = [...s.keys], other = keys.indexOf(code);
+                      if (other >= 0) keys[other] = keys[i];
+                      keys[i] = code;
+                      update({...s, keys});
+                    }}/>
                   ))}
                   <p>
-                    Mando · RT / LT · Stick izquierdo · X boxes · B limitador ·
+                    Mando · RT / LT · Stick izquierdo / cruceta · X boxes · B limitador ·
                     Start pausa · LB / RB zoom
                   </p>
                 </section>
@@ -506,6 +448,7 @@ export default function App() {
               {page === "settings" ? <Check /> : <ChevronRight />}
             </button>
           </div>
+          <div className="panel-hints"><span>↑ ↓ / cruceta: navegar</span><span>← →: ajustar</span><span>ENTER / A: aceptar</span><span>ESC / B: volver</span><span>Stick derecho: desplazar</span></div>
         </motion.div>
       )}
       {error && <div className="status">Guardado local no disponible</div>}

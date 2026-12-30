@@ -644,3 +644,58 @@ section small {
   justify-content: space-between;
   gap: 12px;
 }
+
+/* Focus is visible for gamepad as well as a physical keyboard. */
+button:focus, input:focus, select:focus, [data-menu-scroll]:focus {
+  outline: 3px solid #ffd565;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px #0b111caa;
+}
+nav button:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 3px #ffd565;
+}
+.choice-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:9px 0; min-height:40px; }
+.choice-trigger { justify-content:space-between; max-width:65%; min-width:90px; font-size:inherit; }
+.choice-trigger span { min-width:0; overflow-wrap:anywhere; }
+.team-name-row { display:flex; gap:8px; align-items:center; }
+.team-name-row label { flex:1; min-width:0; }
+.team-colors { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.color-trigger { font-size:13px; padding:8px; gap:6px; }
+.color-swatch { display:block; width:24px; height:24px; border:1px solid #ffffff99; border-radius:4px; flex:none; }
+.panel-hints { display:flex; flex-wrap:wrap; gap:5px 16px; justify-content:center; padding:5px 0; font-size:12px; color:#c3ccd9; }
+.menu-shade { position:fixed; inset:0; z-index:100; background:#02060ad9; display:grid; place-items:center; padding:12px; }
+.menu-dialog { width:min(600px,96vw); max-height:96dvh; display:flex; flex-direction:column; background:#101926; border:1px solid #ffffff44; border-radius:12px; padding:14px; box-shadow:0 12px 50px #000b; }
+.menu-dialog .heading { justify-content:space-between; margin-bottom:8px; flex-shrink:0; }
+.menu-dialog .heading button { flex-shrink:0; }
+.dialog-scroll { overflow:auto; min-height:0; padding:6px; scrollbar-width:thin; }
+.menu-dialog-hints { text-align:center; font-size:12px; margin-top:10px; }
+.choice-list { display:grid; gap:7px; }
+.choice-list button { justify-content:space-between; text-align:left; min-height:43px; }
+.chosen-option { background:#483129; border:1px solid #ff9960; }
+.letter-grid, .palette-grid, .binding-grid { display:grid; gap:6px; margin:10px 0; }
+.letter-grid { grid-template-columns:repeat(10,minmax(0,1fr)); }
+.letter-grid button, .binding-grid button { padding:7px 4px; min-height:35px; }
+.palette-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.palette-grid button { min-height:34px; border:1px solid #fff9; }
+.binding-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.color-display { display:grid; place-items:center; min-height:46px; border-radius:5px; }
+.color-display span { padding:4px 10px; background:#000c; border-radius:4px; font-weight:bold; }
+.color-range { display:grid; grid-template-columns:60px 40px minmax(0,1fr); gap:8px; }
+.dialog-actions { justify-content:flex-end; flex-wrap:wrap; padding-top:5px; }
+.name-display { text-align:center; font-size:22px; background:#080d16; padding:10px; border-radius:6px; overflow-wrap:anywhere; }
+.name-display small { margin-left:12px; }
+.overlay { z-index:5; }
+.overlay .pause-hints { font-size:12px; }
+@media (max-width:670px), (max-height:650px) {
+  .panel-hints { font-size:10px; padding:2px; gap:1px 9px; }
+  .choice-row { font-size:13px; }
+  .menu-dialog { width:min(590px,96vw); max-height:96dvh; padding:8px 12px; }
+  .menu-dialog h2 { font-size:24px; }
+  .menu-dialog-hints { font-size:10px; margin-top:4px; }
+  .dialog-actions button { padding:7px 9px; }
+  .dialog-actions .primary { font-size:18px; }
+  .letter-grid button, .binding-grid button { min-height:28px; padding:3px; font-size:12px; }
+  .choice-list button { min-height:36px; }
+  .overlay section { max-height:96dvh; overflow:auto; }
+}

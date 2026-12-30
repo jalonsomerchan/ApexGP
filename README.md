@@ -2,6 +2,10 @@
 
 Juego arcade cenital de monoplazas para navegador. Usa Node 24, instala con `npm ci` y arranca con `npm run dev`. Para probar la PWA ejecuta `npm run build` y `npm run preview -- --host 127.0.0.1 --port 4189`.
 
+## Menús y mandos
+
+Todos los menús, reglajes, ajustes, escuderías, clasificaciones, resultados y pausa se manejan con teclado o mando estándar de Gamepad API (incluido Steam Deck en modo mando). Usa flechas arriba/abajo o cruceta/stick izquierdo para mover el foco, izquierda/derecha para regular deslizadores y cambiar circuito desde la portada, Enter/espacio o A para seleccionar y Escape o B para volver. Tab y Mayús+Tab recorren los controles; el stick derecho desplaza los listados. El foco amarillo indica el control activo. Los selectores se confirman antes de aplicar cambios, especialmente los fichajes. Las opciones de nombre, color y reasignación de teclas tienen controles en pantalla accesibles sin teclado físico. En carrera Start abre/cierra la pausa; en el menú de pausa no se accionan los controles de conducción.
+
 ## Conducción
 
 La cámara gira con el circuito. El coche se orienta automáticamente en la dirección del trazado y tú eliges la línea lateral. Frena al ver la guía roja y gira hacia el interior. El rebufo aumenta la aceleración y la punta. Salir de los límites invalida la vuelta para el récord. El depósito vacío reduce la velocidad a unos 50 km/h hasta repostar.
